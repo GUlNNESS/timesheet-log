@@ -32,6 +32,14 @@ form .wide{grid-column:1/-1}
 .catmain button{flex:1;padding:12px 8px;font-size:1rem}
 .catrare button{padding:5px 10px;font-size:.8rem;color:var(--mut)}
 .cats button.on{background:var(--acc);color:var(--onacc);border-color:var(--acc);font-weight:600}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:16px;width:min(440px,92vw);max-height:90vh;overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog h2{margin:0 0 8px;font-size:1.1rem}
+dialog p{margin:0 0 10px}
+dialog .fld{margin-bottom:10px}
+dialog pre{margin:0 0 10px;padding:8px;background:var(--bg);border-radius:8px;font-size:.75rem;overflow-x:auto;tab-size:8}
+.chk{display:flex;gap:10px;align-items:center;padding:6px 0;color:var(--ink)}
+.chk input{width:auto}
 .tm{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .row{display:flex;gap:8px;align-items:center}
 .nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
@@ -68,7 +76,7 @@ td.act{text-align:right}
 </section>
 
 <section id="app" hidden>
-  <div class="row" style="margin-bottom:12px"><button id="copywk">Copy week</button></div>
+  <div class="row" style="margin-bottom:12px"><button id="copywk">Copy week</button><button id="wagebtn">Data for Wage slip</button></div>
   <form id="f" class="card">
     <label class="wide">Date<input type="date" id="date" required></label>
     <div class="fld wide">Category<div class="cats" id="cats"></div><input type="hidden" id="cat"></div>
@@ -90,6 +98,7 @@ td.act{text-align:right}
   </div>
   <div id="days"></div>
 </section>
+<dialog id="wsd"><div id="wsd_body"></div></dialog>
 </main>
 
 <script type="module">
@@ -262,6 +271,128 @@ $("copywk").onclick = async () => {
   try { await navigator.clipboard.writeText(tsv); say(""); $("copywk").textContent = "Copied"; setTimeout(() => $("copywk").textContent = "Copy week", 1500); }
   catch { say("Copy failed. Your browser blocked clipboard access."); }
 };
+
+// ---------- Data for Wage slip: a short pop-up that asks the questions ----------
+const SALARY_DEFAULT = 51249.96;
+const WAGE_NOTE = "Add to Wages Overtime Mileage Job Log - Jan - Dec iOS.xlsx";
+const MON_ABBR = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const fmtSlipDate = d => `${pad(d.getDate())}-${MON_ABBR[d.getMonth()]}-${String(d.getFullYear()).slice(2)}`;
+const fmtUnits = h => h.toFixed(2).padStart(5, "0");
+
+// Weeks (Mondays) a month's wage slip covers: from the Monday of the month's first weekday to the month end.
+function slipWeeks(y, mo){
+  let first = new Date(y, mo, 1);
+  while (first.getDay() === 0 || first.getDay() === 6) first = addDays(first, 1);
+  const end = new Date(y, mo + 1, 0), weeks = [];
+  for (let m = mondayOf(first); m <= end; m = addDays(m, 7)) weeks.push(m);
+  return {first, end, weeks};
+}
+
+// OT minutes for one day: weekdays = before STD_START plus after STD_END (not on leave/bank holiday); weekend days = all hours.
+function dayOtMins(list, dow){
+  if (!list.length || list.some(e => NO_OT.includes(e.category))) return 0;
+  if (dow >= 5) return list.reduce((s, e) => s + mins(e.end) - mins(e.start), 0);
+  const first = list.map(e => e.start).sort()[0], last = list.map(e => e.end).sort().pop();
+  return Math.max(0, mins(STD_START) - mins(first)) + Math.max(0, mins(last) - mins(STD_END));
+}
+
+// One row per week: {mon, h = OT hours}. Only days inside the month count.
+function slipRows(entries, y, mo){
+  const {first, end, weeks} = slipWeeks(y, mo);
+  return weeks.map(mon => {
+    let m = 0;
+    for (let i = 0; i < 7; i++) {
+      const day = addDays(mon, i);
+      if (day < first || day > end) continue;
+      m += dayOtMins(entries.filter(e => e.date === iso(day)), i);
+    }
+    return {mon, h: m / 60};
+  });
+}
+
+function wageSlipText(rows, salary, paid){
+  const rate = salary / 52 / 5 / 7.5 * 1.5, r3 = rate.toFixed(3), total = rows.reduce((s, r) => s + r.h, 0), line = "*".repeat(68);
+  const out = [line, `£${salary.toFixed(2)} pa equates to OT rate of ${r3}`, `(${salary.toFixed(2)}/52/5/7.5)x1.5 = ${r3}`,
+    `Therefore OT AMOUNT PAID = UNITS x ${r3}`, "w/c\t\tHours", ""];
+  rows.forEach(r => out.push(`${fmtSlipDate(r.mon)}\t${fmtUnits(r.h)}`));
+  out.push(`TOTAL\t\t${fmtUnits(total)}`, `Claimed\t\t${fmtUnits(total)}\t£${(total * rate).toFixed(2)}`);
+  if (paid !== null && !isNaN(paid)) {
+    const diff = paid - total;
+    out.push(`Paid\t\t${fmtUnits(paid)}\t£${(paid * rate).toFixed(2)}`,
+             `+/-\t\t${fmtUnits(Math.abs(diff))}\t£${Math.abs(diff * rate).toFixed(2)}\t${diff > 0 ? "Over" : diff < 0 ? "Under" : "Even"}`);
+  }
+  out.push(WAGE_NOTE, line);
+  return out.join("\n");
+}
+
+const wz = {};
+const wzBody = html => { $("wsd_body").innerHTML = html; };
+const wzButtons = (back, next, nextLabel) => `<div class="row" style="margin-top:12px">${next ? `<button class="pri" id="wz_next" type="button">${nextLabel || "Next"}</button>` : ""}${back ? `<button id="wz_back" type="button">Back</button>` : ""}<button id="wz_x" type="button">Close</button></div>`;
+const wzWire = (back, next) => {
+  $("wz_x").onclick = () => $("wsd").close();
+  if (back) $("wz_back").onclick = back;
+  if (next) $("wz_next").onclick = next;
+};
+const savedSalary = () => { try { return parseFloat(localStorage.getItem("slipSalary")) || SALARY_DEFAULT; } catch (e) { return SALARY_DEFAULT; } };
+
+$("wagebtn").onclick = () => { $("wsd").showModal(); wzMonth(); };
+
+// Question 1: which month
+function wzMonth(msg){
+  const def = wz.month || `${weekStart.getFullYear()}-${pad(weekStart.getMonth() + 1)}`;
+  wzBody(`<h2>Data for Wage slip</h2><label class="fld">Which month is the wage slip for?<input type="month" id="wz_m" value="${def}"></label><p id="wz_msg" style="color:var(--bad);min-height:1.2em">${msg || ""}</p>` + wzButtons(false, true));
+  wzWire(null, wzLoad);
+}
+async function wzLoad(){
+  wz.month = $("wz_m").value;
+  const [y, m] = wz.month.split("-").map(Number);
+  if (!y) { $("wz_msg").textContent = "Pick a month."; return; }
+  $("wz_msg").style.color = "var(--mut)"; $("wz_msg").textContent = "Loading...";
+  try {
+    const w = slipWeeks(y, m - 1).weeks;
+    const snap = await getDocs(query(col(), where("date", ">=", iso(w[0])), where("date", "<=", iso(addDays(w[w.length - 1], 6)))));
+    if (!snap.docs.length) return wzMonth("No entries found for that month.");
+    wz.rows = slipRows(snap.docs.map(d => d.data()), y, m - 1);
+    wz.paidWeeks = new Set();
+    wzWeeks();
+  } catch (e) { wzMonth("Could not load entries: " + (e.code || e.message)); }
+}
+
+// Question 2: which weeks were already paid
+function wzWeeks(){
+  wzBody(`<h2>Already paid?</h2><p>Tick any week whose overtime was already paid on an earlier wage slip.</p>` +
+    wz.rows.map((r, i) => `<label class="chk"><input type="checkbox" data-i="${i}"${wz.paidWeeks.has(i) ? " checked" : ""}> w/c ${fmtSlipDate(r.mon)}: ${fmtUnits(r.h)} hours</label>`).join("") +
+    wzButtons(wzMonth, true));
+  wzWire(() => wzMonth(), () => {
+    wz.paidWeeks = new Set([...$("wsd_body").querySelectorAll("input[type=checkbox]:checked")].map(c => Number(c.dataset.i)));
+    wzPaid();
+  });
+}
+
+// Question 3: hours paid and salary
+function wzPaid(){
+  wzBody(`<h2>Wage slip details</h2><label class="fld">Overtime hours paid on this slip (leave blank if you don't know yet)<input id="wz_p" inputmode="decimal" value="${wz.paid ?? ""}"></label>` +
+    `<label class="fld">Annual salary (£)<input id="wz_s" inputmode="decimal" value="${wz.salary ?? savedSalary()}"></label>` + wzButtons(true, true, "Create text"));
+  wzWire(wzWeeks, () => {
+    const p = parseFloat($("wz_p").value), s = parseFloat($("wz_s").value);
+    wz.paid = isNaN(p) ? null : p; wz.salary = isNaN(s) ? SALARY_DEFAULT : s;
+    try { localStorage.setItem("slipSalary", String(wz.salary)); } catch (e) {}
+    wzResult();
+  });
+}
+
+// Result
+function wzResult(){
+  const rows = wz.rows.map((r, i) => ({mon: r.mon, h: wz.paidWeeks.has(i) ? 0 : r.h}));
+  wz.text = wageSlipText(rows, wz.salary, wz.paid);
+  wzBody(`<h2>Your wage slip text</h2><pre>${esc(wz.text)}</pre><p id="wz_msg" style="color:var(--mut);min-height:1.2em"></p>` +
+    `<div class="row"><button class="pri" id="wz_copy" type="button">Copy</button><button id="wz_back" type="button">Back</button><button id="wz_x" type="button">Close</button></div>`);
+  wzWire(wzPaid, null);
+  $("wz_copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(wz.text); $("wz_copy").textContent = "Copied"; }
+    catch { $("wz_msg").textContent = "Copy failed. Select the text above and copy it by hand."; }
+  };
+}
 
 // ---------- form ----------
 function startEdit(id){
