@@ -76,7 +76,7 @@ td.act{text-align:right}
 </section>
 
 <section id="app" hidden>
-  <div class="row" style="margin-bottom:12px"><button id="copywk">Copy week</button><button id="wagebtn">Data for Wage slip</button></div>
+  <div class="row" style="margin-bottom:12px"><button id="copywk">Copy week</button><button id="wagebtn">Data for wage slipp</button></div>
   <form id="f" class="card">
     <label class="wide">Date<input type="date" id="date" required></label>
     <div class="fld wide">Category<div class="cats" id="cats"></div><input type="hidden" id="cat"></div>
@@ -337,22 +337,28 @@ const savedSalary = () => { try { return parseFloat(localStorage.getItem("slipSa
 
 $("wagebtn").onclick = () => { $("wsd").showModal(); wzMonth(); };
 
-// Question 1: which month
+// Question 1: which wage slip (the slip for month M carries the overtime worked in month M-1)
+const slipMonthName = v => { const [y, m] = v.split("-").map(Number); return y ? new Date(y, m - 2, 1).toLocaleDateString("en-GB", {month: "long", year: "numeric"}) : ""; };
 function wzMonth(msg){
-  const def = wz.month || `${weekStart.getFullYear()}-${pad(weekStart.getMonth() + 1)}`;
-  wzBody(`<h2>Data for Wage slip</h2><label class="fld">Which month is the wage slip for?<input type="month" id="wz_m" value="${def}"></label><p id="wz_msg" style="color:var(--bad);min-height:1.2em">${msg || ""}</p>` + wzButtons(false, true));
+  const t = new Date(), prev = new Date(t.getFullYear(), t.getMonth() - 1, 1);   // default: last month's wage slip
+  const def = wz.month || `${prev.getFullYear()}-${pad(prev.getMonth() + 1)}`;
+  wzBody(`<h2>Data for Wage slip</h2><label class="fld">Which month is the wage slip for?<input type="month" id="wz_m" value="${def}"></label>` +
+    `<p id="wz_for" style="color:var(--mut)">Pulls overtime worked in ${slipMonthName(def)}</p>` +
+    `<p id="wz_msg" style="color:var(--bad);min-height:1.2em">${msg || ""}</p>` + wzButtons(false, true));
+  $("wz_m").oninput = () => { $("wz_for").textContent = $("wz_m").value ? "Pulls overtime worked in " + slipMonthName($("wz_m").value) : ""; };
   wzWire(null, wzLoad);
 }
 async function wzLoad(){
   wz.month = $("wz_m").value;
-  const [y, m] = wz.month.split("-").map(Number);
-  if (!y) { $("wz_msg").textContent = "Pick a month."; return; }
+  const [sy, sm] = wz.month.split("-").map(Number);
+  if (!sy) { $("wz_msg").textContent = "Pick a month."; return; }
+  const dm = new Date(sy, sm - 2, 1), y = dm.getFullYear(), mo = dm.getMonth();   // the month the overtime was worked
   $("wz_msg").style.color = "var(--mut)"; $("wz_msg").textContent = "Loading...";
   try {
-    const w = slipWeeks(y, m - 1).weeks;
+    const w = slipWeeks(y, mo).weeks;
     const snap = await getDocs(query(col(), where("date", ">=", iso(w[0])), where("date", "<=", iso(addDays(w[w.length - 1], 6)))));
-    if (!snap.docs.length) return wzMonth("No entries found for that month.");
-    wz.rows = slipRows(snap.docs.map(d => d.data()), y, m - 1);
+    if (!snap.docs.length) return wzMonth("No entries found for " + slipMonthName(wz.month) + ".");
+    wz.rows = slipRows(snap.docs.map(d => d.data()), y, mo);
     wz.hours = null;
     wzWeeks();
   } catch (e) { wzMonth("Could not load entries: " + (e.code || e.message)); }
