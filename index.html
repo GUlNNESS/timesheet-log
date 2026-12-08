@@ -76,7 +76,7 @@ td.act{text-align:right}
 </section>
 
 <section id="app" hidden>
-  <div class="row" style="margin-bottom:12px"><button id="copywk">Copy week</button><button id="wagebtn">Data for wage slippp</button></div>
+  <div class="row" style="margin-bottom:12px"><button id="copywk">Copy week</button><button id="wagebtn">Data for wage slipppq</button></div>
   <form id="f" class="card">
     <label class="wide">Date<input type="date" id="date" required></label>
     <div class="fld wide">Category<div class="cats" id="cats"></div><input type="hidden" id="cat"></div>
@@ -310,19 +310,32 @@ function slipRows(entries, y, mo){
   });
 }
 
-function wageSlipText(rows, salary, paid){
+function wageSlipText(rows, salary, paid, bf){
   const rate = salary / 52 / 5 / 7.5 * 1.5, r3 = rate.toFixed(3), total = rows.reduce((s, r) => s + r.h, 0), line = "*".repeat(68);
   const out = [line, `£${salary.toFixed(2)} pa equates to OT rate of ${r3}`, `(${salary.toFixed(2)}/52/5/7.5)x1.5 = ${r3}`,
     `Therefore OT AMOUNT PAID = UNITS x ${r3}`, "w/c\t\tHours", ""];
   rows.forEach(r => out.push(`${fmtSlipDate(r.mon)}\t${fmtUnits(r.h)}`));
   out.push(`TOTAL\t\t${fmtUnits(total)}`, `Claimed\t\t${fmtUnits(total)}\t£${(total * rate).toFixed(2)}`);
   if (paid !== null && !isNaN(paid)) {
-    const diff = paid - total;
-    out.push(`Paid\t\t${fmtUnits(paid)}\t£${(paid * rate).toFixed(2)}`,
-             `+/-\t\t${fmtUnits(Math.abs(diff))}\t£${Math.abs(diff * rate).toFixed(2)}\t${diff > 0 ? "Over" : diff < 0 ? "Under" : "Even"}`);
+    const diff = paid - total, word = x => x > 0.001 ? "Over" : x < -0.001 ? "Under" : "Even";
+    const bal = (label, x) => `${label}\t${fmtUnits(Math.abs(x))}\t£${Math.abs(x * rate).toFixed(2)}\t${word(x)}`;
+    out.push(`Paid\t\t${fmtUnits(paid)}\t£${(paid * rate).toFixed(2)}`, bal("+/-\t", diff));
+    if (bf !== null && bf !== undefined) out.push(bal("Balance b/f", bf), bal("Balance c/f", bf + diff));
   }
   out.push(WAGE_NOTE, line);
   return out.join("\n");
+}
+
+// Earlier slips (claimed vs paid hours), from your annotated history. The slip for month M carries month M-1's overtime,
+// so the Jan to Aug log belongs to the Feb to Sep slips. Slips you save in the pop-up are added to these (same month replaces).
+const SEED_SLIPS = {"2026-02": [50.00, 45.75], "2026-03": [35.00, 32.50], "2026-04": [45.25, 42.00], "2026-05": [26.25, 23.50],
+  "2026-06": [16.25, 17.25], "2026-07": [30.00, 23.50], "2026-08": [26.00, 23.50], "2026-09": [21.25, 33.50]};
+async function loadSlips(){
+  const all = {};
+  for (const [k, [c, p]] of Object.entries(SEED_SLIPS)) all[k] = {claimed: c, paid: p};
+  const snap = await getDocs(query(col(), where("type", "==", "slip")));
+  snap.docs.forEach(d => { const x = d.data(); all[x.slip] = {claimed: x.claimed, paid: x.paid}; });
+  return all;
 }
 
 const wz = {};
@@ -342,7 +355,7 @@ const slipMonthName = v => { const [y, m] = v.split("-").map(Number); return y ?
 function wzMonth(msg){
   const t = new Date(), prev = new Date(t.getFullYear(), t.getMonth() - 1, 1);   // default: last month's wage slip
   const def = wz.month || `${prev.getFullYear()}-${pad(prev.getMonth() + 1)}`;
-  wzBody(`<h2>Data for wage slippp</h2><label class="fld">Which month is the wage slip for?<input type="month" id="wz_m" value="${def}"></label>` +
+  wzBody(`<h2>Data for wage slipppq</h2><label class="fld">Which month is the wage slip for?<input type="month" id="wz_m" value="${def}"></label>` +
     `<p id="wz_for" style="color:var(--mut)">Pulls overtime worked in ${slipMonthName(def)}</p>` +
     `<label class="fld">Overtime hours paid on this slip (leave blank if you don't know)<input id="wz_p" inputmode="decimal" value="${wz.paid ?? ""}"></label>` +
     `<label class="fld">Annual salary (£)<input id="wz_s" inputmode="decimal" value="${wz.salary ?? savedSalary()}"></label>` +
@@ -387,15 +400,30 @@ function wzWeeks(){
 }
 
 // Result
-function wzResult(){
-  const rows = wz.rows.map((r, i) => ({mon: r.mon, h: wz.hours[i]}));
-  wz.text = wageSlipText(rows, wz.salary, wz.paid);
-  wzBody(`<h2>Your wage slip text</h2><pre>${esc(wz.text)}</pre><p id="wz_msg" style="color:var(--mut);min-height:1.2em"></p>` +
-    `<div class="row"><button class="pri" id="wz_copy" type="button">Copy</button><button id="wz_back" type="button">Back</button><button id="wz_x" type="button">Close</button></div>`);
+async function wzResult(){
+  wzBody(`<h2>Your wage slip text</h2><p style="color:var(--mut)">Loading...</p>`);
+  const [sy, sm] = wz.month.split("-").map(Number), prevD = new Date(sy, sm - 2, 1);
+  const prevKey = `${prevD.getFullYear()}-${pad(prevD.getMonth() + 1)}`;
+  let bf = null, note = "";
+  try {
+    const all = await loadSlips();
+    bf = Object.entries(all).filter(([k]) => k < wz.month).reduce((s, [, v]) => s + v.paid - v.claimed, 0);
+    if (!all[prevKey]) note = `No slip is saved for ${prevD.toLocaleDateString("en-GB", {month: "long", year: "numeric"})}, so the balance brought forward may be incomplete.`;
+  } catch (e) { note = "Could not load earlier slips: " + (e.code || e.message); }
+  wz.total = wz.hours.reduce((a, b) => a + b, 0);
+  wz.text = wageSlipText(wz.rows.map((r, i) => ({mon: r.mon, h: wz.hours[i]})), wz.salary, wz.paid, bf);
+  wzBody(`<h2>Your wage slip text</h2><pre>${esc(wz.text)}</pre><p id="wz_msg" style="color:var(--mut);min-height:1.2em">${esc(note)}</p>` +
+    `<div class="row"><button class="pri" id="wz_copy" type="button">Copy</button>${wz.paid === null ? "" : '<button id="wz_save" type="button">Save slip</button>'}<button id="wz_back" type="button">Back</button><button id="wz_x" type="button">Close</button></div>`);
   wzWire(() => wzWeeks(), null);
   $("wz_copy").onclick = async () => {
     try { await navigator.clipboard.writeText(wz.text); $("wz_copy").textContent = "Copied"; }
     catch { $("wz_msg").textContent = "Copy failed. Select the text above and copy it by hand."; }
+  };
+  if (wz.paid !== null) $("wz_save").onclick = async () => {
+    try {
+      await setDoc(doc(col(), "slip_" + wz.month), {type: "slip", slip: wz.month, claimed: wz.total, paid: wz.paid, updated: Date.now()});
+      $("wz_save").textContent = "Saved"; $("wz_msg").textContent = "Saved. Later slips will use it in their balance.";
+    } catch (e) { $("wz_msg").textContent = "Save failed: " + (e.code || e.message); }
   };
 }
 
