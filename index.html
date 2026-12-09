@@ -77,7 +77,7 @@ td.act{text-align:right}
 </section>
 
 <section id="app" hidden>
-  <div class="row" style="margin-bottom:12px;flex-wrap:wrap"><button id="copywk">Copy week</button><button id="wagebtn">Data for wage slipppq</button><button id="backupbtn">Download backup</button></div>
+  <div class="row" style="margin-bottom:12px;flex-wrap:wrap"><button id="copywk">Copy data array for PMTool</button><button id="wagebtn">Wage slip annotation</button><button id="backupbtn">Monthly backup download</button></div>
   <form id="f" class="card">
     <label class="wide">Date<input type="date" id="date" required></label>
     <div class="fld wide">Category<div class="cats" id="cats"></div><input type="hidden" id="cat"></div>
@@ -272,7 +272,7 @@ $("days").onclick = async e => {
 $("copywk").onclick = async () => {
   const tsv = entries.map(e => [e.date.split("-").reverse().join("/"), e.category, e.job, e.start, e.end, e.code].join("\t")).join("\n");
   if (!tsv) return say("No entries this week.");
-  try { await navigator.clipboard.writeText(tsv); say(""); $("copywk").textContent = "Copied"; setTimeout(() => $("copywk").textContent = "Copy week", 1500); }
+  try { await navigator.clipboard.writeText(tsv); say(""); $("copywk").textContent = "Copied"; setTimeout(() => $("copywk").textContent = "Copy data array for PMTool", 1500); }
   catch { say("Copy failed. Your browser blocked clipboard access."); }
 };
 
@@ -359,7 +359,7 @@ const slipMonthName = v => { const [y, m] = v.split("-").map(Number); return y ?
 function wzMonth(msg){
   const t = new Date(), prev = new Date(t.getFullYear(), t.getMonth() - 1, 1);   // default: last month's wage slip
   const def = wz.month || `${prev.getFullYear()}-${pad(prev.getMonth() + 1)}`;
-  wzBody(`<h2>Data for wage slipppq</h2><label class="fld">Which month is the wage slip for?<input type="month" id="wz_m" value="${def}"></label>` +
+  wzBody(`<h2>Wage slip annotation</h2><label class="fld">Which month is the wage slip for?<input type="month" id="wz_m" value="${def}"></label>` +
     `<p id="wz_for" style="color:var(--mut)">Pulls overtime worked in ${slipMonthName(def)}</p>` +
     `<label class="fld">Overtime hours paid on this slip (leave blank if you don't know)<input id="wz_p" inputmode="decimal" value="${wz.paid ?? ""}"></label>` +
     `<label class="fld">Annual salary (£)<input id="wz_s" inputmode="decimal" value="${wz.salary ?? savedSalary()}"></label>` +
@@ -444,8 +444,8 @@ $("backupbtn").onclick = async () => {
     const stamp = iso(new Date());
     if (window.XLSX) {
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(entryRows), "Entries");
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(slipOut), "Slips");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(entryRows), "Daily Entries");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(slipOut), "Wage slip data");
       XLSX.writeFile(wb, `timesheet-backup-${stamp}.xlsx`);
     } else {
       const a = document.createElement("a");
@@ -453,8 +453,8 @@ $("backupbtn").onclick = async () => {
       a.download = `timesheet-backup-${stamp}.json`; a.click();
     }
     btn.textContent = `Saved ${entryRows.length} entries`;
-    setTimeout(() => btn.textContent = "Download backup", 2500);
-  } catch (e) { say("Backup failed: " + (e.code || e.message)); btn.textContent = "Download backup"; }
+    setTimeout(() => btn.textContent = "Monthly backup download", 2500);
+  } catch (e) { say("Backup failed: " + (e.code || e.message)); btn.textContent = "Monthly backup download"; }
 };
 
 // ---------- form ----------
