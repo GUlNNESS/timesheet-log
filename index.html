@@ -2,6 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
+<meta name="app-version" content="1209a">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Timesheet log</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -67,7 +68,7 @@ td.act{text-align:right}
 </head>
 <body>
 <main>
-<header><h1>Timesheet log</h1><button id="out" class="link" hidden>Sign out</button></header>
+<header><h1>Timesheet log</h1><small id="ver" style="color:var(--mut)"></small><button id="out" class="link" hidden>Sign out</button></header>
 
 <p id="msg" role="status"></p>
 
@@ -437,6 +438,24 @@ $("backupbtn").onclick = async () => {
     setTimeout(() => btn.textContent = "Monthly backup download", 2500);
   } catch (e) { say("Backup failed: " + (e.code || e.message)); btn.textContent = "Monthly backup download"; }
 };
+
+// ---------- Version stamp + stale-copy check ----------
+// Bump APP_VERSION (and the app-version meta tag at the top) whenever index.html changes.
+const APP_VERSION = "1209a";
+$("ver").textContent = "v" + APP_VERSION;
+(async () => {
+  try {
+    const html = await (await fetch(location.pathname, {cache: "no-store"})).text();
+    const m = html.match(/name="app-version" content="([^"]+)"/);
+    if (m && m[1] !== APP_VERSION) {
+      const b = document.createElement("div");
+      b.style.cssText = "background:var(--acc);color:var(--onacc);padding:10px 12px;border-radius:8px;margin-bottom:12px";
+      b.innerHTML = `A newer version (v${m[1]}) is available. <button id="ver_reload" style="margin-left:8px">Reload</button>`;
+      document.querySelector("main").prepend(b);
+      $("ver_reload").onclick = () => location.reload();
+    }
+  } catch (e) {}
+})();
 
 // ---------- form ----------
 function startEdit(id){
