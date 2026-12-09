@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Timesheet log</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--ink:#1c2330;--mut:#667085;--line:#dde1e8;--acc:#1f5eff;--onacc:#fff;--bad:#c62828;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--bg:#12151b;--card:#1b2029;--ink:#e8ebf0;--mut:#98a2b3;--line:#2c3340;--acc:#6b95ff;--onacc:#0d1220;--bad:#ef7b7b}}
@@ -76,7 +77,7 @@ td.act{text-align:right}
 </section>
 
 <section id="app" hidden>
-  <div class="row" style="margin-bottom:12px"><button id="copywk">Copy week</button><button id="wagebtn">Data for wage slipppq</button></div>
+  <div class="row" style="margin-bottom:12px;flex-wrap:wrap"><button id="copywk">Copy week</button><button id="wagebtn">Data for wage slipppq</button><button id="backupbtn">Download backup</button></div>
   <form id="f" class="card">
     <label class="wide">Date<input type="date" id="date" required></label>
     <div class="fld wide">Category<div class="cats" id="cats"></div><input type="hidden" id="cat"></div>
@@ -429,6 +430,32 @@ async function wzResult(){
     } catch (e) { $("wz_msg").textContent = "Save failed: " + (e.code || e.message); }
   };
 }
+
+// ---------- Download backup: every entry plus every slip, as one spreadsheet ----------
+$("backupbtn").onclick = async () => {
+  const btn = $("backupbtn");
+  btn.textContent = "Preparing...";
+  try {
+    const snap = await getDocs(query(col(), where("date", ">=", "2000-01-01")));
+    const list = snap.docs.map(d => d.data()).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+    const slips = await loadSlips();
+    const entryRows = list.map(e => ({"Date": e.date, "Category": e.category, "Pop Up": e.job, "Time A": e.start, "Time B": e.end, "Short": e.code, "Hours": (mins(e.end) - mins(e.start)) / 60}));
+    const slipOut = Object.keys(slips).sort().map(k => ({"Slip month": k, "Claimed": slips[k].claimed, "Paid": slips[k].paid, "Paid minus claimed": slips[k].paid - slips[k].claimed}));
+    const stamp = iso(new Date());
+    if (window.XLSX) {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(entryRows), "Entries");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(slipOut), "Slips");
+      XLSX.writeFile(wb, `timesheet-backup-${stamp}.xlsx`);
+    } else {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify({entries: entryRows, slips: slipOut}, null, 1)], {type: "application/json"}));
+      a.download = `timesheet-backup-${stamp}.json`; a.click();
+    }
+    btn.textContent = `Saved ${entryRows.length} entries`;
+    setTimeout(() => btn.textContent = "Download backup", 2500);
+  } catch (e) { say("Backup failed: " + (e.code || e.message)); btn.textContent = "Download backup"; }
+};
 
 // ---------- form ----------
 function startEdit(id){
