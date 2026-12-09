@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="1209a">
+<meta name="app-version" content="1209b">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Timesheet log</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -399,18 +399,19 @@ async function wzResult(){
   wz.total = wz.hours.reduce((a, b) => a + b, 0);
   wz.text = wageSlipText(wz.rows.map((r, i) => ({mon: r.mon, h: wz.hours[i]})), wz.salary, wz.paid, bf);
   wzBody(`<h2>Your wage slip text</h2><pre>${esc(wz.text)}</pre><p id="wz_msg" style="color:var(--mut);min-height:1.2em">${esc(note)}</p>` +
-    `<div class="row"><button class="pri" id="wz_copy" type="button">Copy</button>${wz.paid === null ? "" : '<button id="wz_save" type="button">Save slip</button>'}<button id="wz_back" type="button">Back</button><button id="wz_x" type="button">Close</button></div>`);
+    `<div class="row"><button class="pri" id="wz_copy" type="button">Copy</button><button id="wz_back" type="button">Back</button><button id="wz_x" type="button">Close</button></div>`);
   wzWire(() => wzMonth(), null);
   $("wz_copy").onclick = async () => {
     try { await navigator.clipboard.writeText(wz.text); $("wz_copy").textContent = "Copied"; }
     catch { $("wz_msg").textContent = "Copy failed. Select the text above and copy it by hand."; }
   };
-  if (wz.paid !== null) $("wz_save").onclick = async () => {
+  // Saves the slip automatically once the hours paid are known (same month replaces the earlier save)
+  if (wz.paid !== null) {
     try {
       await setDoc(doc(col(), "slip_" + wz.month), {type: "slip", slip: wz.month, claimed: wz.total, paid: wz.paid, updated: Date.now()});
-      $("wz_save").textContent = "Saved"; $("wz_msg").textContent = "Saved. Later slips will use it in their balance.";
-    } catch (e) { $("wz_msg").textContent = "Save failed: " + (e.code || e.message); }
-  };
+      $("wz_msg").textContent = (note ? note + " " : "") + "Slip saved.";
+    } catch (e) { $("wz_msg").textContent = (note ? note + " " : "") + "Could not save the slip: " + (e.code || e.message); }
+  }
 }
 
 // ---------- Download backup: every entry plus every slip, as one spreadsheet ----------
@@ -441,7 +442,7 @@ $("backupbtn").onclick = async () => {
 
 // ---------- Version stamp + stale-copy check ----------
 // Bump APP_VERSION (and the app-version meta tag at the top) whenever index.html changes.
-const APP_VERSION = "1209a";
+const APP_VERSION = "1209b";
 $("ver").textContent = "v" + APP_VERSION;
 (async () => {
   try {
