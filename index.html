@@ -359,19 +359,17 @@ const slipMonthName = v => { const [y, m] = v.split("-").map(Number); return y ?
 function wzMonth(msg){
   const t = new Date(), prev = new Date(t.getFullYear(), t.getMonth() - 1, 1);   // default: last month's wage slip
   const def = wz.month || `${prev.getFullYear()}-${pad(prev.getMonth() + 1)}`;
-  wzBody(`<h2>Wage slip annotation</h2><label class="fld">Which month is the wage slip for?<input type="month" id="wz_m" value="${def}"></label>` +
+  wzBody(`<h2>Wage slip annotation</h2><label class="fld">Which month is the wage slip for ... Process date<input type="month" id="wz_m" value="${def}"></label>` +
     `<p id="wz_for" style="color:var(--mut)">Pulls overtime worked in ${slipMonthName(def)}</p>` +
-    `<label class="fld">Overtime hours paid on this slip (leave blank if you don't know)<input id="wz_p" inputmode="decimal" value="${wz.paid ?? ""}"></label>` +
-    `<label class="fld">Annual salary (£)<input id="wz_s" inputmode="decimal" value="${wz.salary ?? savedSalary()}"></label>` +
+    `<label class="fld">Overtime hours paid<input id="wz_p" inputmode="decimal" value="${wz.paid ?? ""}"></label>` +
     `<p id="wz_msg" style="color:var(--bad);min-height:1.2em">${msg || ""}</p>` + wzButtons(false, true));
   $("wz_m").oninput = () => { $("wz_for").textContent = $("wz_m").value ? "Pulls overtime worked in " + slipMonthName($("wz_m").value) : ""; };
   wzWire(null, wzLoad);
 }
 async function wzLoad(){
   wz.month = $("wz_m").value;
-  const p = parseFloat($("wz_p").value), sal = parseFloat($("wz_s").value);
-  wz.paid = isNaN(p) ? null : p; wz.salary = isNaN(sal) ? SALARY_DEFAULT : sal;
-  try { localStorage.setItem("slipSalary", String(wz.salary)); } catch (e) {}
+  const p = parseFloat($("wz_p").value);
+  wz.paid = isNaN(p) ? null : p; wz.salary = savedSalary();
   const [sy, sm] = wz.month.split("-").map(Number);
   if (!sy) { $("wz_msg").textContent = "Pick a month."; return; }
   const dm = new Date(sy, sm - 2, 1), y = dm.getFullYear(), mo = dm.getMonth();   // the month the overtime was worked
@@ -381,26 +379,9 @@ async function wzLoad(){
     const snap = await getDocs(query(col(), where("date", ">=", iso(w[0])), where("date", "<=", iso(addDays(w[w.length - 1], 6)))));
     if (!snap.docs.length) return wzMonth("No entries found for " + slipMonthName(wz.month) + ".");
     wz.rows = slipRows(snap.docs.map(d => d.data()), y, mo);
-    wz.hours = null;
-    wzWeeks();
+    wz.hours = wz.rows.map(r => r.h);
+    wzResult();
   } catch (e) { wzMonth("Could not load entries: " + (e.code || e.message)); }
-}
-
-// Question 2: weekly hours (editable) and which weeks were already paid
-function wzWeeks(){
-  if (!wz.hours) wz.hours = wz.rows.map(r => r.h);
-  wzBody(`<h2>Weekly overtime hours</h2><p>Worked out from your log. Change any week that differs on your sheet, or tick Paid if it was already paid on an earlier slip (it will show 00.00).</p>` +
-    wz.rows.map((r, i) => `<div class="chk"><span style="flex:1">w/c ${fmtSlipDate(r.mon)}</span><input type="number" step="0.25" min="0" data-i="${i}" value="${wz.hours[i].toFixed(2)}" style="width:5.5em"><label class="chk" style="padding:0"><input type="checkbox" data-p="${i}"> Paid</label></div>`).join("") +
-    wzButtons(true, true));
-  const collect = () => {
-    const body = $("wsd_body");
-    wz.hours = wz.rows.map((r, i) => {
-      if (body.querySelector(`input[data-p="${i}"]`).checked) return 0;
-      const v = parseFloat(body.querySelector(`input[data-i="${i}"]`).value);
-      return isNaN(v) ? 0 : v;
-    });
-  };
-  wzWire(() => { collect(); wzMonth(); }, () => { collect(); wzResult(); });
 }
 
 // Result
@@ -418,7 +399,7 @@ async function wzResult(){
   wz.text = wageSlipText(wz.rows.map((r, i) => ({mon: r.mon, h: wz.hours[i]})), wz.salary, wz.paid, bf);
   wzBody(`<h2>Your wage slip text</h2><pre>${esc(wz.text)}</pre><p id="wz_msg" style="color:var(--mut);min-height:1.2em">${esc(note)}</p>` +
     `<div class="row"><button class="pri" id="wz_copy" type="button">Copy</button>${wz.paid === null ? "" : '<button id="wz_save" type="button">Save slip</button>'}<button id="wz_back" type="button">Back</button><button id="wz_x" type="button">Close</button></div>`);
-  wzWire(() => wzWeeks(), null);
+  wzWire(() => wzMonth(), null);
   $("wz_copy").onclick = async () => {
     try { await navigator.clipboard.writeText(wz.text); $("wz_copy").textContent = "Copied"; }
     catch { $("wz_msg").textContent = "Copy failed. Select the text above and copy it by hand."; }
