@@ -2,10 +2,11 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="1209c">
+<meta name="app-version" content="1209e">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Timesheet log</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--ink:#1c2330;--mut:#667085;--line:#dde1e8;--acc:#1f5eff;--onacc:#fff;--bad:#c62828;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--bg:#12151b;--card:#1b2029;--ink:#e8ebf0;--mut:#98a2b3;--line:#2c3340;--acc:#6b95ff;--onacc:#0d1220;--bad:#ef7b7b}}
@@ -388,31 +389,20 @@ async function wzLoad(){
 
 // Result
 async function wzResult(){
-  wzBody(`<h2>Your wage slip text</h2><p style="color:var(--mut)">Loading...</p>`);
-  const [sy, sm] = wz.month.split("-").map(Number), prevD = new Date(sy, sm - 2, 1);
-  const prevKey = `${prevD.getFullYear()}-${pad(prevD.getMonth() + 1)}`;
-  let bf = null, note = "";
-  try {
-    const all = await loadSlips();
-    bf = Object.entries(all).filter(([k]) => k < wz.month).reduce((s, [, v]) => s + v.paid - v.claimed, 0);
-    if (!all[prevKey]) note = `No slip is saved for ${prevD.toLocaleDateString("en-GB", {month: "long", year: "numeric"})}, so the balance brought forward may be incomplete.`;
-  } catch (e) { note = "Could not load earlier slips: " + (e.code || e.message); }
   wz.total = wz.hours.reduce((a, b) => a + b, 0);
-  wz.text = wageSlipText(wz.rows.map((r, i) => ({mon: r.mon, h: wz.hours[i]})), wz.salary, wz.paid, bf);
-  wzBody(`<h2>Your wage slip text</h2><pre>${esc(wz.text)}</pre><p id="wz_msg" style="color:var(--mut);min-height:1.2em">${esc(note)}</p>` +
+  wz.text = wageSlipText(wz.rows.map((r, i) => ({mon: r.mon, h: wz.hours[i]})), wz.salary, wz.paid);
+  wzBody(`<h2>Your wage slip text</h2><pre>${esc(wz.text)}</pre><p id="wz_msg" style="color:var(--mut);min-height:1.2em"></p>` +
     `<div class="row"><button class="pri" id="wz_copy" type="button">Copy</button><button id="wz_back" type="button">Back</button><button id="wz_x" type="button">Close</button></div>`);
   wzWire(() => wzMonth(), null);
   $("wz_copy").onclick = async () => {
     try { await navigator.clipboard.writeText(wz.text); $("wz_copy").textContent = "Copied"; }
     catch { $("wz_msg").textContent = "Copy failed. Select the text above and copy it by hand."; }
   };
-  // Saves the slip automatically once the hours paid are known (same month replaces the earlier save)
-  if (wz.paid !== null) {
-    try {
-      await setDoc(doc(col(), "slip_" + wz.month), {type: "slip", slip: wz.month, claimed: wz.total, paid: wz.paid, updated: Date.now()});
-      $("wz_msg").textContent = (note ? note + " " : "") + "Slip saved.";
-    } catch (e) { $("wz_msg").textContent = (note ? note + " " : "") + "Could not save the slip: " + (e.code || e.message); }
-  }
+  // The slip's claimed and paid hours are saved automatically for the Monthly backup (same month replaces the earlier save)
+  try {
+    await setDoc(doc(col(), "slip_" + wz.month), {type: "slip", slip: wz.month, claimed: wz.total, paid: wz.paid, updated: Date.now()});
+    $("wz_msg").textContent = "Slip saved.";
+  } catch (e) { $("wz_msg").textContent = "Could not save the slip: " + (e.code || e.message); }
 }
 
 // ---------- Download backup: every entry plus every slip, as one spreadsheet ----------
@@ -430,7 +420,19 @@ $("backupbtn").onclick = async () => {
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(entryRows), "Daily Entries");
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(slipOut), "Wage slip data");
-      XLSX.writeFile(wb, `timesheet-backup-${stamp}.xlsx`);
+      // The spreadsheet library can't freeze rows, so freeze the top row of each sheet by editing the file it produces.
+      let out = XLSX.write(wb, {bookType: "xlsx", type: "array"});
+      if (window.JSZip) {
+        const zip = await JSZip.loadAsync(out);
+        for (const name of Object.keys(zip.files).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n))) {
+          const xml = await zip.file(name).async("string");
+          zip.file(name, xml.replace('<sheetView workbookViewId="0"/>', '<sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft"/></sheetView>'));
+        }
+        out = await zip.generateAsync({type: "uint8array"});
+      }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([out], {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+      a.download = `timesheet-backup-${stamp}.xlsx`; a.click();
     } else {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([JSON.stringify({entries: entryRows, slips: slipOut}, null, 1)], {type: "application/json"}));
@@ -443,7 +445,7 @@ $("backupbtn").onclick = async () => {
 
 // ---------- Version stamp + stale-copy check ----------
 // Bump APP_VERSION (and the app-version meta tag at the top) whenever index.html changes.
-const APP_VERSION = "1209c";
+const APP_VERSION = "1209e";
 $("ver").textContent = "v" + APP_VERSION;
 (async () => {
   try {
