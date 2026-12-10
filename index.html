@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="1209i">
+<meta name="app-version" content="1209j">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Timesheet log</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -429,7 +429,11 @@ $("backupbtn").onclick = async () => {
         const [y, m, d] = r.Date.split("-").map(Number);
         dws["A" + (i + 2)] = {t: "n", v: (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000, z: "dd-mmm-yyyy"};
       });
-      addSheet(slipOut, "Wage slip data", [12, 8, 6, 17]);
+      const sws = addSheet(slipOut, "Wage slip data", [12, 8, 6, 17]);
+      slipOut.forEach((r, i) => {   // Slip month column: real Excel dates (first of the month), displayed as mmm-yyyy
+        const [y, m] = r["Slip month"].split("-").map(Number);
+        sws["A" + (i + 2)] = {t: "n", v: (Date.UTC(y, m - 1, 1) - Date.UTC(1899, 11, 30)) / 86400000, z: "mmm-yyyy"};
+      });
       // The spreadsheet library can't freeze rows, so freeze the top row of each sheet by editing the file it produces.
       let out = XLSX.write(wb, {bookType: "xlsx", type: "array"});
       if (window.JSZip) {
@@ -472,7 +476,7 @@ $("backupbtn").onclick = async () => {
 
 // ---------- Version stamp + stale-copy check ----------
 // Bump APP_VERSION (and the app-version meta tag at the top) whenever index.html changes.
-const APP_VERSION = "1209i";
+const APP_VERSION = "1209j";
 $("ver").textContent = "v" + APP_VERSION;
 (async () => {
   try {
