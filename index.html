@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="1209e">
+<meta name="app-version" content="1209f">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Timesheet log</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -418,8 +418,13 @@ $("backupbtn").onclick = async () => {
     const stamp = iso(new Date());
     if (window.XLSX) {
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(entryRows), "Daily Entries");
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(slipOut), "Wage slip data");
+      const addSheet = (rows, name, cols) => {
+        const ws = XLSX.utils.json_to_sheet(rows);
+        ws["!cols"] = Array.from({length: cols}, () => ({wch: 17}));   // every column 17 wide
+        XLSX.utils.book_append_sheet(wb, ws, name);
+      };
+      addSheet(entryRows, "Daily Entries", 7);
+      addSheet(slipOut, "Wage slip data", 4);
       // The spreadsheet library can't freeze rows, so freeze the top row of each sheet by editing the file it produces.
       let out = XLSX.write(wb, {bookType: "xlsx", type: "array"});
       if (window.JSZip) {
@@ -428,6 +433,9 @@ $("backupbtn").onclick = async () => {
           const xml = await zip.file(name).async("string");
           zip.file(name, xml.replace('<sheetView workbookViewId="0"/>', '<sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft"/></sheetView>'));
         }
+        // Centre everything: the library can't set styles, so give the default cell style a centred alignment.
+        const styles = await zip.file("xl/styles.xml").async("string");
+        zip.file("xl/styles.xml", styles.replace(/(<cellXfs[^>]*>)<xf ([^>]*?)\/>/, '$1<xf $2 applyAlignment="1"><alignment horizontal="center"/></xf>'));
         out = await zip.generateAsync({type: "uint8array"});
       }
       const a = document.createElement("a");
@@ -445,7 +453,7 @@ $("backupbtn").onclick = async () => {
 
 // ---------- Version stamp + stale-copy check ----------
 // Bump APP_VERSION (and the app-version meta tag at the top) whenever index.html changes.
-const APP_VERSION = "1209e";
+const APP_VERSION = "1209f";
 $("ver").textContent = "v" + APP_VERSION;
 (async () => {
   try {
