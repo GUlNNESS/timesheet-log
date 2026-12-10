@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="1209g">
+<meta name="app-version" content="1209h">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Timesheet log</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -422,8 +422,13 @@ $("backupbtn").onclick = async () => {
         const ws = XLSX.utils.json_to_sheet(rows);
         ws["!cols"] = Array.from({length: cols}, () => ({wch: 17}));   // every column 17 wide
         XLSX.utils.book_append_sheet(wb, ws, name);
+        return ws;
       };
-      addSheet(entryRows, "Daily Entries", 7);
+      const dws = addSheet(entryRows, "Daily Entries", 7);
+      entryRows.forEach((r, i) => {   // Date column: real Excel dates, displayed as dd-mmm-yyyy
+        const [y, m, d] = r.Date.split("-").map(Number);
+        dws["A" + (i + 2)] = {t: "n", v: (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000, z: "dd-mmm-yyyy"};
+      });
       addSheet(slipOut, "Wage slip data", 4);
       // The spreadsheet library can't freeze rows, so freeze the top row of each sheet by editing the file it produces.
       let out = XLSX.write(wb, {bookType: "xlsx", type: "array"});
@@ -436,13 +441,20 @@ $("backupbtn").onclick = async () => {
         // The library can't set styles, so edit the file it produced: centre everything (cell style 0) and add a grey fill (cell style 1).
         let styles = await zip.file("xl/styles.xml").async("string"), fillId = 2;
         styles = styles.replace(/<fills count="(\d+)">(.*?)<\/fills>/s, (m, n, inner) => { fillId = +n; return `<fills count="${fillId + 1}">${inner}<fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/><bgColor indexed="64"/></patternFill></fill></fills>`; });
-        styles = styles.replace(/(<cellXfs[^>]*>)<xf ([^>]*?)\/>/, `$1<xf $2 applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="0" fillId="${fillId}" borderId="0" xfId="0" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf>`).replace(/<cellXfs count="\d+"/, '<cellXfs count="2"');
+        const xfs = styles.match(/<cellXfs[^>]*>(.*?)<\/cellXfs>/s)[1].match(/<xf [^>]*?\/>/g), n = xfs.length;
+        const centred = xfs.map(x => x.replace(/\/>$/, ' applyAlignment="1"><alignment horizontal="center"/></xf>'));
+        const greyed = xfs.map(x => x.replace(/fillId="\d+"/, `fillId="${fillId}"`).replace(/\/>$/, ' applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf>'));
+        styles = styles.replace(/<cellXfs[^>]*>.*?<\/cellXfs>/s, `<cellXfs count="${2 * n}">${centred.join("")}${greyed.join("")}</cellXfs>`);
         zip.file("xl/styles.xml", styles);
         // Daily Entries: every second week (Monday to Sunday) is shaded grey, the others stay white. Row 1 is the heading, entries start on row 2.
         const grey = new Set(); let lastWeek = null, weekNo = -1;
         list.forEach((e, i) => { const k = iso(mondayOf(parseIso(e.date))); if (k !== lastWeek) { weekNo++; lastWeek = k; } if (weekNo % 2 === 1) grey.add(i + 2); });
         const first = "xl/worksheets/sheet1.xml";
-        zip.file(first, (await zip.file(first).async("string")).replace(/<c r="([A-Z]+)(\d+)"/g, (m, c, r) => grey.has(+r) ? `<c s="1" r="${c}${r}"` : m));
+        zip.file(first, (await zip.file(first).async("string")).replace(/<c r="([A-Z]+)(\d+)"([^>]*)>/g, (m, c, r, rest) => {
+          if (!grey.has(+r)) return m;
+          const sm = rest.match(/ s="(\d+)"/);
+          return sm ? `<c r="${c}${r}"${rest.replace(sm[0], ` s="${+sm[1] + n}"`)}>` : `<c r="${c}${r}" s="${n}"${rest}>`;
+        }));
         out = await zip.generateAsync({type: "uint8array"});
       }
       const a = document.createElement("a");
@@ -460,7 +472,7 @@ $("backupbtn").onclick = async () => {
 
 // ---------- Version stamp + stale-copy check ----------
 // Bump APP_VERSION (and the app-version meta tag at the top) whenever index.html changes.
-const APP_VERSION = "1209g";
+const APP_VERSION = "1209h";
 $("ver").textContent = "v" + APP_VERSION;
 (async () => {
   try {
