@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="1209h">
+<meta name="app-version" content="1209i">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Timesheet log</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -418,18 +418,18 @@ $("backupbtn").onclick = async () => {
     const stamp = iso(new Date());
     if (window.XLSX) {
       const wb = XLSX.utils.book_new();
-      const addSheet = (rows, name, cols) => {
+      const addSheet = (rows, name, widths) => {
         const ws = XLSX.utils.json_to_sheet(rows);
-        ws["!cols"] = Array.from({length: cols}, () => ({wch: 17}));   // every column 17 wide
+        ws["!cols"] = widths.map(w => ({wch: w}));   // column widths, in order A, B, C...
         XLSX.utils.book_append_sheet(wb, ws, name);
         return ws;
       };
-      const dws = addSheet(entryRows, "Daily Entries", 7);
+      const dws = addSheet(entryRows, "Daily Entries", [12, 12, 20, 6, 6, 6, 6]);
       entryRows.forEach((r, i) => {   // Date column: real Excel dates, displayed as dd-mmm-yyyy
         const [y, m, d] = r.Date.split("-").map(Number);
         dws["A" + (i + 2)] = {t: "n", v: (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000, z: "dd-mmm-yyyy"};
       });
-      addSheet(slipOut, "Wage slip data", 4);
+      addSheet(slipOut, "Wage slip data", [12, 8, 6, 17]);
       // The spreadsheet library can't freeze rows, so freeze the top row of each sheet by editing the file it produces.
       let out = XLSX.write(wb, {bookType: "xlsx", type: "array"});
       if (window.JSZip) {
@@ -472,7 +472,7 @@ $("backupbtn").onclick = async () => {
 
 // ---------- Version stamp + stale-copy check ----------
 // Bump APP_VERSION (and the app-version meta tag at the top) whenever index.html changes.
-const APP_VERSION = "1209h";
+const APP_VERSION = "1209i";
 $("ver").textContent = "v" + APP_VERSION;
 (async () => {
   try {
