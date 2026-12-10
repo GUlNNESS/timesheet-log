@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="1209j">
+<meta name="app-version" content="1209k">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Timesheet log</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -414,7 +414,7 @@ $("backupbtn").onclick = async () => {
     const list = snap.docs.map(d => d.data()).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
     const slips = await loadSlips();
     const entryRows = list.map(e => ({"Date": e.date, "Category": e.category, "Pop Up": e.job, "Time A": e.start, "Time B": e.end, "Short": e.code, "Hours": (mins(e.end) - mins(e.start)) / 60}));
-    const slipOut = Object.keys(slips).sort().map(k => ({"Slip month": k, "Claimed": slips[k].claimed, "Paid": slips[k].paid, "Paid minus claimed": slips[k].paid - slips[k].claimed}));
+    const slipOut = Object.keys(slips).sort().map(k => ({"Slip month": k, "Claimed Hours": slips[k].claimed, "Paid Hours": slips[k].paid, "Under or Over?": slips[k].paid - slips[k].claimed}));
     const stamp = iso(new Date());
     if (window.XLSX) {
       const wb = XLSX.utils.book_new();
@@ -476,7 +476,7 @@ $("backupbtn").onclick = async () => {
 
 // ---------- Version stamp + stale-copy check ----------
 // Bump APP_VERSION (and the app-version meta tag at the top) whenever index.html changes.
-const APP_VERSION = "1209j";
+const APP_VERSION = "1209k";
 $("ver").textContent = "v" + APP_VERSION;
 (async () => {
   try {
