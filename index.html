@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="1209k">
+<meta name="app-version" content="1209m">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Timesheet log</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -30,10 +30,8 @@ form .wide{grid-column:1/-1}
 .chips:empty{display:none}
 .chips button{padding:4px 10px;font-size:.85rem;border-radius:999px}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--mut)}
-.cats{display:flex;flex-direction:column;gap:6px}
-.catmain,.catrare{display:flex;gap:6px}
-.catmain button{flex:1;padding:12px 8px;font-size:1rem}
-.catrare button{padding:5px 10px;font-size:.8rem;color:var(--mut)}
+.cats{display:flex;flex-wrap:wrap;gap:6px}
+.cats button{padding:5px 10px;font-size:.8rem}
 .cats button.on{background:var(--acc);color:var(--onacc);border-color:var(--acc);font-weight:600}
 dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:16px;width:min(440px,92vw);max-height:90vh;overflow:auto}
 dialog::backdrop{background:rgba(0,0,0,.55)}
@@ -79,7 +77,6 @@ td.act{text-align:right}
 </section>
 
 <section id="app" hidden>
-  <div class="row" style="margin-bottom:12px;flex-wrap:wrap"><button id="copywk">Copy data array for PMTool</button><button id="wagebtn">Wage slip annotation</button><button id="backupbtn">Monthly backup download</button></div>
   <form id="f" class="card">
     <label class="wide">Date<input type="date" id="date" required></label>
     <div class="fld wide">Category<div class="cats" id="cats"></div><input type="hidden" id="cat"></div>
@@ -101,6 +98,7 @@ td.act{text-align:right}
   </div>
   <p id="wktot" style="margin:0 0 12px;color:var(--mut)"></p>
   <div id="days"></div>
+  <div class="row" style="margin:4px 0 12px;flex-wrap:wrap"><button id="copywk">Copy data array for PMTool</button><button id="wagebtn">Wage slip annotation</button><button id="backupbtn">Monthly backup download</button></div>
 </section>
 <dialog id="wsd"><div id="wsd_body"></div></dialog>
 </main>
@@ -169,10 +167,8 @@ function plus2(){
   const e = Math.min(mins(s) + 120, 22 * 60);
   T.end.value = e > mins(s) ? `${pad(Math.floor(e / 60))}:${pad(e % 60)}` : "";
 }
-const MAIN_CATS = ["Travel", "Service", "Misc"];
 const catBtn = c => `<button type="button" data-cat="${c}">${c}</button>`;
-$("cats").innerHTML = `<div class="catmain">${MAIN_CATS.map(catBtn).join("")}</div>` +
-  `<div class="catrare">${Object.keys(CATS).filter(c => !MAIN_CATS.includes(c)).map(catBtn).join("")}</div>`;
+$("cats").innerHTML = Object.keys(CATS).map(catBtn).join("");
 function setCat(c){
   $("cat").value = c;
   for (const b of $("cats").querySelectorAll("button")) b.classList.toggle("on", b.dataset.cat === c);
@@ -429,7 +425,7 @@ $("backupbtn").onclick = async () => {
         const [y, m, d] = r.Date.split("-").map(Number);
         dws["A" + (i + 2)] = {t: "n", v: (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000, z: "dd-mmm-yyyy"};
       });
-      const sws = addSheet(slipOut, "Wage slip data", [12, 8, 6, 17]);
+      const sws = addSheet(slipOut, "Wage slip data", [13, 13, 13, 13]);
       slipOut.forEach((r, i) => {   // Slip month column: real Excel dates (first of the month), displayed as mmm-yyyy
         const [y, m] = r["Slip month"].split("-").map(Number);
         sws["A" + (i + 2)] = {t: "n", v: (Date.UTC(y, m - 1, 1) - Date.UTC(1899, 11, 30)) / 86400000, z: "mmm-yyyy"};
@@ -448,7 +444,14 @@ $("backupbtn").onclick = async () => {
         const xfs = styles.match(/<cellXfs[^>]*>(.*?)<\/cellXfs>/s)[1].match(/<xf [^>]*?\/>/g), n = xfs.length;
         const centred = xfs.map(x => x.replace(/\/>$/, ' applyAlignment="1"><alignment horizontal="center"/></xf>'));
         const greyed = xfs.map(x => x.replace(/fillId="\d+"/, `fillId="${fillId}"`).replace(/\/>$/, ' applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf>'));
-        styles = styles.replace(/<cellXfs[^>]*>.*?<\/cellXfs>/s, `<cellXfs count="${2 * n}">${centred.join("")}${greyed.join("")}</cellXfs>`);
+        // Bold: add a bold copy of the first font, then a bold, centred cell style (index 2n) for the heading row.
+        let boldFont = 0;
+        styles = styles.replace(/<fonts count="(\d+)"([^>]*)>(.*?)<\/fonts>/s, (m, cnt, attrs, inner) => {
+          boldFont = +cnt;
+          return `<fonts count="${boldFont + 1}"${attrs}>${inner}${inner.match(/<font>.*?<\/font>/s)[0].replace("<font>", "<font><b/>")}</fonts>`;
+        });
+        const header = xfs[0].replace(/fontId="\d+"/, `fontId="${boldFont}"`).replace(/\/>$/, ' applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf>');
+        styles = styles.replace(/<cellXfs[^>]*>.*?<\/cellXfs>/s, `<cellXfs count="${2 * n + 1}">${centred.join("")}${greyed.join("")}${header}</cellXfs>`);
         zip.file("xl/styles.xml", styles);
         // Daily Entries: every second week (Monday to Sunday) is shaded grey, the others stay white. Row 1 is the heading, entries start on row 2.
         const grey = new Set(); let lastWeek = null, weekNo = -1;
@@ -459,6 +462,9 @@ $("backupbtn").onclick = async () => {
           const sm = rest.match(/ s="(\d+)"/);
           return sm ? `<c r="${c}${r}"${rest.replace(sm[0], ` s="${+sm[1] + n}"`)}>` : `<c r="${c}${r}" s="${n}"${rest}>`;
         }));
+        for (const name of Object.keys(zip.files).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n))) {
+          zip.file(name, (await zip.file(name).async("string")).replace(/<c r="([A-Z]+)1"([^>]*)>/g, (m, c, rest) => `<c r="${c}1"${rest.replace(/ s="\d+"/, "")} s="${2 * n}">`));
+        }
         out = await zip.generateAsync({type: "uint8array"});
       }
       const a = document.createElement("a");
@@ -476,7 +482,7 @@ $("backupbtn").onclick = async () => {
 
 // ---------- Version stamp + stale-copy check ----------
 // Bump APP_VERSION (and the app-version meta tag at the top) whenever index.html changes.
-const APP_VERSION = "1209k";
+const APP_VERSION = "1209m";
 $("ver").textContent = "v" + APP_VERSION;
 (async () => {
   try {
