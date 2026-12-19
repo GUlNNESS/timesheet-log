@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="1209m">
+<meta name="app-version" content="1209n">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Timesheet log</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -167,7 +167,8 @@ function plus2(){
   const e = Math.min(mins(s) + 120, 22 * 60);
   T.end.value = e > mins(s) ? `${pad(Math.floor(e / 60))}:${pad(e % 60)}` : "";
 }
-const catBtn = c => `<button type="button" data-cat="${c}">${c}</button>`;
+const CAT_LABEL = {"Annual Leave": "AL", "Bank Holiday": "BH"};   // button text only; the saved category name is unchanged
+const catBtn = c => `<button type="button" data-cat="${c}">${CAT_LABEL[c] || c}</button>`;
 $("cats").innerHTML = Object.keys(CATS).map(catBtn).join("");
 function setCat(c){
   $("cat").value = c;
@@ -482,7 +483,7 @@ $("backupbtn").onclick = async () => {
 
 // ---------- Version stamp + stale-copy check ----------
 // Bump APP_VERSION (and the app-version meta tag at the top) whenever index.html changes.
-const APP_VERSION = "1209m";
+const APP_VERSION = "1209n";
 $("ver").textContent = "v" + APP_VERSION;
 (async () => {
   try {
