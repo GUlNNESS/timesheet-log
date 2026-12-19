@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="1209n">
+<meta name="app-version" content="1209o">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Timesheet log</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -26,9 +26,9 @@ input,select{width:100%;background:var(--bg);border:1px solid var(--line);border
 form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 form label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--mut)}
 form .wide{grid-column:1/-1}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;padding-bottom:2px}
 .chips:empty{display:none}
-.chips button{padding:4px 10px;font-size:.85rem;border-radius:999px}
+.chips button{flex:0 0 auto;white-space:nowrap;padding:4px 8px;font-size:.8rem;border-radius:999px}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--mut)}
 .cats{display:flex;flex-wrap:wrap;gap:6px}
 .cats button{padding:5px 10px;font-size:.8rem}
@@ -77,6 +77,7 @@ td.act{text-align:right}
 </section>
 
 <section id="app" hidden>
+  <div class="row" style="justify-content:flex-end;margin-bottom:8px"><button id="godown" type="button">Go to bottom</button></div>
   <form id="f" class="card">
     <label class="wide">Date<input type="date" id="date" required></label>
     <div class="fld wide">Category<div class="cats" id="cats"></div><input type="hidden" id="cat"></div>
@@ -98,7 +99,7 @@ td.act{text-align:right}
   </div>
   <p id="wktot" style="margin:0 0 12px;color:var(--mut)"></p>
   <div id="days"></div>
-  <div class="row" style="margin:4px 0 12px;flex-wrap:wrap"><button id="copywk">Copy data array for PMTool</button><button id="wagebtn">Wage slip annotation</button><button id="backupbtn">Monthly backup download</button></div>
+  <div class="row" style="margin:4px 0 12px;flex-wrap:wrap"><button id="copywk">Copy data array for PMTool</button><button id="wagebtn">Wage slip annotation</button><button id="backupbtn">Monthly backup download</button><button id="goup" type="button">Go to top</button></div>
 </section>
 <dialog id="wsd"><div id="wsd_body"></div></dialog>
 </main>
@@ -481,9 +482,13 @@ $("backupbtn").onclick = async () => {
   } catch (e) { say("Backup failed: " + (e.code || e.message)); btn.textContent = "Monthly backup download"; }
 };
 
+// ---------- Scroll buttons ----------
+$("godown").onclick = () => window.scrollTo({top: document.documentElement.scrollHeight, behavior: "smooth"});
+$("goup").onclick = () => window.scrollTo({top: 0, behavior: "smooth"});
+
 // ---------- Version stamp + stale-copy check ----------
 // Bump APP_VERSION (and the app-version meta tag at the top) whenever index.html changes.
-const APP_VERSION = "1209n";
+const APP_VERSION = "1209o";
 $("ver").textContent = "v" + APP_VERSION;
 (async () => {
   try {
