@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="1209o">
+<meta name="app-version" content="1209t">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Timesheet log</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -99,7 +99,7 @@ td.act{text-align:right}
   </div>
   <p id="wktot" style="margin:0 0 12px;color:var(--mut)"></p>
   <div id="days"></div>
-  <div class="row" style="margin:4px 0 12px;flex-wrap:wrap"><button id="copywk">Copy data array for PMTool</button><button id="wagebtn">Wage slip annotation</button><button id="backupbtn">Monthly backup download</button><button id="goup" type="button">Go to top</button></div>
+  <div class="row" style="margin:4px 0 12px;flex-wrap:wrap"><button id="copywk">Copy data array for PMTool</button><button id="wagebtn">Wage slip paid</button><button id="backupbtn">Monthly backup download</button><button id="goup" type="button">Go to top</button></div>
 </section>
 <dialog id="wsd"><div id="wsd_body"></div></dialog>
 </main>
@@ -278,9 +278,6 @@ $("copywk").onclick = async () => {
 
 // ---------- Data for Wage slip: a short pop-up that asks the questions ----------
 const SALARY_DEFAULT = 51249.96;
-const WAGE_NOTE = "Add to Wages Overtime Mileage Job Log - Jan - Dec iOS.xlsx";
-const MON_ABBR = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-const fmtSlipDate = d => `${pad(d.getDate())}-${MON_ABBR[d.getMonth()]}-${String(d.getFullYear()).slice(2)}`;
 const fmtUnits = h => h.toFixed(2).padStart(5, "0");
 
 // Weeks (Mondays) a month's wage slip covers: from the Monday of the month's first weekday to the month end.
@@ -314,93 +311,89 @@ function slipRows(entries, y, mo){
   });
 }
 
-function wageSlipText(rows, salary, paid, bf){
-  const rate = salary / 52 / 5 / 7.5 * 1.5, r3 = rate.toFixed(3), total = rows.reduce((s, r) => s + r.h, 0), line = "*".repeat(68);
-  const out = [line, `£${salary.toFixed(2)} pa equates to OT rate of ${r3}`, `(${salary.toFixed(2)}/52/5/7.5)x1.5 = ${r3}`,
-    `Therefore OT AMOUNT PAID = UNITS x ${r3}`, "w/c\t\tHours", ""];
-  rows.forEach(r => out.push(`${fmtSlipDate(r.mon)}\t${fmtUnits(r.h)}`));
-  out.push(`TOTAL\t\t${fmtUnits(total)}`, `Claimed\t\t${fmtUnits(total)}\t£${(total * rate).toFixed(2)}`);
-  if (paid !== null && !isNaN(paid)) {
-    const diff = paid - total, word = x => x > 0.001 ? "Over" : x < -0.001 ? "Under" : "Even";
-    const bal = (label, x) => `${label}\t${fmtUnits(Math.abs(x))}\t£${Math.abs(x * rate).toFixed(2)}\t${word(x)}`;
-    out.push(`Paid\t\t${fmtUnits(paid)}\t£${(paid * rate).toFixed(2)}`, bal("+/-\t", diff));
-    if (bf !== null && bf !== undefined) out.push(bal("Balance b/f", bf), bal("Balance c/f", bf + diff));
-  }
-  out.push(WAGE_NOTE, line);
-  return out.join("\n");
-}
-
 // Earlier slips (claimed vs paid hours), from your annotated history. The slip for month M carries month M-1's overtime,
 // so the Jan to Aug log belongs to the Feb to Sep slips. Slips you save in the pop-up are added to these (same month replaces).
-const SEED_SLIPS = {"2026-02": [50.00, 45.75], "2026-03": [35.00, 32.50], "2026-04": [45.25, 42.00], "2026-05": [26.25, 23.50],
-  "2026-06": [16.25, 17.25], "2026-07": [30.00, 23.50], "2026-08": [26.00, 23.50], "2026-09": [21.25, 33.50]};
+const SEED_SLIPS = {
+  // slip month: [hours claimed, hours paid, amount paid]. Paid units and amount are from the wage slips; claimed is from your annotations
+  // (Apr to Jul 2025: the "expected units" figure; Aug 2025: 59.25 less 7.5 lunch, divided by 1.5 = 34.50).
+  // Oct 2023: the annotation lists 33.25 hours but not what you expected, so claimed is left blank. Nov 2023: claimed is your own 71.00 / 1.5 = 47.33.
+  "2023-10": [null, 33.25, 1278.97], "2023-11": [47.33, 79.00, 3038.46], "2023-12": [44.50, 44.50, 1711.54],
+  // Feb 2024: claimed is your own 65.50 / 1.5 = 43.67 (paid 65.50).
+  // 2024 slips were paid at £38.46 an hour (salary £50,000); paid units matched your "expected units" each time.
+  "2024-01": [5.50, 5.50, 211.54], "2024-02": [43.67, 65.50, 2519.23], "2024-03": [48.00, 48.00, 1846.15],
+  "2024-04": [31.00, 31.00, 1192.31], "2024-05": [51.00, 51.00, 1961.54], "2024-06": [19.50, 19.50, 750.00], "2024-07": [32.50, 32.50, 1250.00],
+  "2024-08": [32.00, 32.00, 1230.77], "2024-09": [25.50, 25.50, 980.77], "2024-10": [35.50, 35.50, 1365.38], "2024-11": [41.00, 41.00, 1576.92], "2024-12": [33.00, 33.00, 1269.23],
+  "2025-01": [43.00, 43.00, 1653.84], "2025-02": [24.00, 24.00, 946.15], "2025-03": [29.50, 29.50, 1162.98],
+  "2025-04": [17.50, 17.50, 689.90], "2025-05": [23.50, 23.50, 926.44], "2025-06": [18.50, 18.50, 729.33],
+  "2025-07": [11.00, 11.50, 453.37], "2025-08": [34.50, 51.75, 2040.15], "2025-09": [31.50, 28.00, 1103.85],
+  "2025-10": [39.50, 38.00, 1498.08], "2025-11": [23.25, 21.25, 837.74], "2025-12": [14.00, 13.75, 542.07],
+  "2026-01": [21.50, 21.25, 837.74], "2026-02": [50.00, 45.75, 1803.61], "2026-03": [35.00, 32.50, 1281.25],
+  "2026-04": [45.25, 42.00, 1655.77], "2026-05": [26.25, 23.50, 926.44], "2026-06": [16.25, 17.25, 680.05],
+  "2026-07": [30.00, 23.50, 926.44], "2026-08": [26.00, 24.50, 965.87]
+};
 async function loadSlips(){
   const all = {};
-  for (const [k, [c, p]] of Object.entries(SEED_SLIPS)) all[k] = {claimed: c, paid: p};
+  for (const [k, [c, p, a]] of Object.entries(SEED_SLIPS)) all[k] = {claimed: c, paid: p, amount: a ?? null};
   const snap = await getDocs(query(col(), where("type", "==", "slip")));
-  snap.docs.forEach(d => { const x = d.data(); all[x.slip] = {claimed: x.claimed, paid: x.paid}; });
+  snap.docs.forEach(d => { const x = d.data(); all[x.slip] = {claimed: x.claimed, paid: x.paid, amount: x.amount ?? null}; });
   return all;
 }
 
 const wz = {};
 const wzBody = html => { $("wsd_body").innerHTML = html; };
-const wzButtons = (back, next, nextLabel) => `<div class="row" style="margin-top:12px">${next ? `<button class="pri" id="wz_next" type="button">${nextLabel || "Next"}</button>` : ""}${back ? `<button id="wz_back" type="button">Back</button>` : ""}<button id="wz_x" type="button">Close</button></div>`;
-const wzWire = (back, next) => {
-  $("wz_x").onclick = () => $("wsd").close();
-  if (back) $("wz_back").onclick = back;
-  if (next) $("wz_next").onclick = next;
-};
+const wzButtons = (next, nextLabel) => `<div class="row" style="margin-top:12px">${next ? `<button class="pri" id="wz_next" type="button">${nextLabel || "Next"}</button>` : ""}<button id="wz_x" type="button">Close</button></div>`;
+const wzWire = next => { $("wz_x").onclick = () => $("wsd").close(); if (next) $("wz_next").onclick = next; };
 const savedSalary = () => { try { return parseFloat(localStorage.getItem("slipSalary")) || SALARY_DEFAULT; } catch (e) { return SALARY_DEFAULT; } };
+const monthLabel = (y, m) => new Date(y, m, 1).toLocaleDateString("en-GB", {month: "long", year: "numeric"});
+const slipMonthName = v => { const [y, m] = v.split("-").map(Number); return y ? monthLabel(y, m - 2) : ""; };   // the slip for month M carries month M-1's overtime
 
 $("wagebtn").onclick = () => { $("wsd").showModal(); wzMonth(); };
 
-// Question 1: the wage slip itself - month, overtime hours paid on it, salary (the slip for month M carries the overtime worked in month M-1)
-const slipMonthName = v => { const [y, m] = v.split("-").map(Number); return y ? new Date(y, m - 2, 1).toLocaleDateString("en-GB", {month: "long", year: "numeric"}) : ""; };
+// Ask: which slip, hours paid, amount paid
 function wzMonth(msg){
   const t = new Date(), prev = new Date(t.getFullYear(), t.getMonth() - 1, 1);   // default: last month's wage slip
   const def = wz.month || `${prev.getFullYear()}-${pad(prev.getMonth() + 1)}`;
-  wzBody(`<h2>Wage slip annotation</h2><label class="fld">Which month is the wage slip for ... Process date<input type="month" id="wz_m" value="${def}"></label>` +
+  wzBody(`<h2>Wage slip paid</h2><label class="fld">Which month is the wage slip for ... Process date<input type="month" id="wz_m" value="${def}"></label>` +
     `<p id="wz_for" style="color:var(--mut)">Pulls overtime worked in ${slipMonthName(def)}</p>` +
     `<label class="fld">Overtime hours paid<input id="wz_p" inputmode="decimal" value="${wz.paid ?? ""}"></label>` +
-    `<p id="wz_msg" style="color:var(--bad);min-height:1.2em">${msg || ""}</p>` + wzButtons(false, true));
+    `<label class="fld">Overtime amount paid (£)<input id="wz_a" inputmode="decimal" value="${wz.amount ?? ""}"></label>` +
+    `<p id="wz_msg" style="color:var(--bad);min-height:1.2em">${esc(msg || "")}</p>` + wzButtons(true, "Save"));
   $("wz_m").oninput = () => { $("wz_for").textContent = $("wz_m").value ? "Pulls overtime worked in " + slipMonthName($("wz_m").value) : ""; };
-  wzWire(null, wzLoad);
+  wzWire(wzSave);
 }
-async function wzLoad(){
+
+// Save: works out the hours claimed for that month, stores the slip, then shows a short check
+async function wzSave(){
   wz.month = $("wz_m").value;
-  const p = parseFloat($("wz_p").value);
-  wz.paid = isNaN(p) ? null : p; wz.salary = savedSalary();
+  const p = parseFloat($("wz_p").value), a = parseFloat($("wz_a").value);
+  wz.paid = isNaN(p) ? null : p; wz.amount = isNaN(a) ? null : a;
+  const err = m => { $("wz_msg").style.color = "var(--bad)"; $("wz_msg").textContent = m; };
   const [sy, sm] = wz.month.split("-").map(Number);
-  if (!sy) { $("wz_msg").textContent = "Pick a month."; return; }
-  if (wz.paid === null || wz.paid < 0) { $("wz_msg").style.color = "var(--bad)"; $("wz_msg").textContent = "Enter the overtime hours paid (0 if none)."; $("wz_p").focus(); return; }
+  if (!sy) return err("Pick a month.");
+  if (wz.paid === null || wz.paid < 0) { err("Enter the overtime hours paid (0 if none)."); $("wz_p").focus(); return; }
+  if (wz.amount === null || wz.amount < 0) { err("Enter the overtime amount paid in pounds (0 if none)."); $("wz_a").focus(); return; }
   const dm = new Date(sy, sm - 2, 1), y = dm.getFullYear(), mo = dm.getMonth();   // the month the overtime was worked
-  $("wz_msg").style.color = "var(--mut)"; $("wz_msg").textContent = "Loading...";
+  $("wz_msg").style.color = "var(--mut)"; $("wz_msg").textContent = "Saving...";
   try {
     const w = slipWeeks(y, mo).weeks;
     const snap = await getDocs(query(col(), where("date", ">=", iso(w[0])), where("date", "<=", iso(addDays(w[w.length - 1], 6)))));
-    if (!snap.docs.length) return wzMonth("No entries found for " + slipMonthName(wz.month) + ".");
-    wz.rows = slipRows(snap.docs.map(d => d.data()), y, mo);
-    wz.hours = wz.rows.map(r => r.h);
-    wzResult();
-  } catch (e) { wzMonth("Could not load entries: " + (e.code || e.message)); }
+    const claimed = slipRows(snap.docs.map(d => d.data()), y, mo).reduce((s, r) => s + r.h, 0);
+    await setDoc(doc(col(), "slip_" + wz.month), {type: "slip", slip: wz.month, claimed, paid: wz.paid, amount: wz.amount, updated: Date.now()});
+    wzDone(claimed, snap.docs.length, sy, sm - 1);
+  } catch (e) { wzMonth("Could not save: " + (e.code || e.message)); }
 }
 
-// Result
-async function wzResult(){
-  wz.total = wz.hours.reduce((a, b) => a + b, 0);
-  wz.text = wageSlipText(wz.rows.map((r, i) => ({mon: r.mon, h: wz.hours[i]})), wz.salary, wz.paid);
-  wzBody(`<h2>Your wage slip text</h2><pre>${esc(wz.text)}</pre><p id="wz_msg" style="color:var(--mut);min-height:1.2em"></p>` +
-    `<div class="row"><button class="pri" id="wz_copy" type="button">Copy</button><button id="wz_back" type="button">Back</button><button id="wz_x" type="button">Close</button></div>`);
-  wzWire(() => wzMonth(), null);
-  $("wz_copy").onclick = async () => {
-    try { await navigator.clipboard.writeText(wz.text); $("wz_copy").textContent = "Copied"; }
-    catch { $("wz_msg").textContent = "Copy failed. Select the text above and copy it by hand."; }
-  };
-  // The slip's claimed and paid hours are saved automatically for the Monthly backup (same month replaces the earlier save)
-  try {
-    await setDoc(doc(col(), "slip_" + wz.month), {type: "slip", slip: wz.month, claimed: wz.total, paid: wz.paid, updated: Date.now()});
-    $("wz_msg").textContent = "Slip saved.";
-  } catch (e) { $("wz_msg").textContent = "Could not save the slip: " + (e.code || e.message); }
+function wzDone(claimed, count, sy, sIdx){
+  const rate = savedSalary() / 52 / 5 / 7.5 * 1.5, diff = wz.paid - claimed;
+  const word = Math.abs(diff) < 0.005 ? "Even" : diff > 0 ? "Over" : "Under";
+  const expected = wz.paid * rate, gap = wz.amount - expected;
+  const amountLine = Math.abs(gap) <= 0.10 ? `The amount matches the hours paid at £${rate.toFixed(3)} an hour.`
+    : `The amount is £${Math.abs(gap).toFixed(2)} ${gap > 0 ? "more" : "less"} than the hours paid at £${rate.toFixed(3)} an hour (£${expected.toFixed(2)}).`;
+  wzBody(`<h2>Wage slip saved</h2><p style="color:var(--mut)">${monthLabel(sy, sIdx)} slip, for overtime worked in ${monthLabel(sy, sIdx - 1)}</p>` +
+    `<p>Claimed: <b>${fmtUnits(claimed)}</b> hours (£${(claimed * rate).toFixed(2)})<br>Paid: <b>${fmtUnits(wz.paid)}</b> hours, £${wz.amount.toFixed(2)}<br>` +
+    `Difference: <b>${fmtUnits(Math.abs(diff))}</b> hours ${word} (£${Math.abs(diff * rate).toFixed(2)})</p><p>${amountLine}</p>` +
+    (count ? "" : `<p style="color:var(--bad)">No entries were found for that month, so claimed is 0.</p>`) + wzButtons(false));
+  wzWire(null);
 }
 
 // ---------- Download backup: every entry plus every slip, as one spreadsheet ----------
@@ -412,7 +405,7 @@ $("backupbtn").onclick = async () => {
     const list = snap.docs.map(d => d.data()).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
     const slips = await loadSlips();
     const entryRows = list.map(e => ({"Date": e.date, "Category": e.category, "Pop Up": e.job, "Time A": e.start, "Time B": e.end, "Short": e.code, "Hours": (mins(e.end) - mins(e.start)) / 60}));
-    const slipOut = Object.keys(slips).sort().map(k => ({"Slip month": k, "Claimed Hours": slips[k].claimed, "Paid Hours": slips[k].paid, "Under or Over?": slips[k].paid - slips[k].claimed}));
+    const slipOut = Object.keys(slips).sort().map(k => ({"Slip month": k, "Claimed Hours": slips[k].claimed ?? "", "Paid Hours": slips[k].paid, "Under or Over?": slips[k].claimed == null ? "" : slips[k].paid - slips[k].claimed, "Amount Paid (£)": slips[k].amount ?? ""}));
     const stamp = iso(new Date());
     if (window.XLSX) {
       const wb = XLSX.utils.book_new();
@@ -427,7 +420,7 @@ $("backupbtn").onclick = async () => {
         const [y, m, d] = r.Date.split("-").map(Number);
         dws["A" + (i + 2)] = {t: "n", v: (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000, z: "dd-mmm-yyyy"};
       });
-      const sws = addSheet(slipOut, "Wage slip data", [13, 13, 13, 13]);
+      const sws = addSheet(slipOut, "Wage slip data", [13, 13, 13, 13, 15]);
       slipOut.forEach((r, i) => {   // Slip month column: real Excel dates (first of the month), displayed as mmm-yyyy
         const [y, m] = r["Slip month"].split("-").map(Number);
         sws["A" + (i + 2)] = {t: "n", v: (Date.UTC(y, m - 1, 1) - Date.UTC(1899, 11, 30)) / 86400000, z: "mmm-yyyy"};
@@ -488,7 +481,7 @@ $("goup").onclick = () => window.scrollTo({top: 0, behavior: "smooth"});
 
 // ---------- Version stamp + stale-copy check ----------
 // Bump APP_VERSION (and the app-version meta tag at the top) whenever index.html changes.
-const APP_VERSION = "1209o";
+const APP_VERSION = "1209t";
 $("ver").textContent = "v" + APP_VERSION;
 (async () => {
   try {
