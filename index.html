@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="1209w">
+<meta name="app-version" content="1209x">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Timesheet log</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -184,7 +184,13 @@ function goStart(){
   try { if (h.showPicker) h.showPicker(); } catch (e) {}
 }
 // Category: go straight to Start once nothing else is needed (leave and bank holiday have no job; otherwise when a job is already filled in)
-$("cats").onclick = e => { const b = e.target.closest("button"); if (!b) return; setCat(b.dataset.cat); if (NO_JOB.includes(b.dataset.cat) || $("job").value.trim()) goStart(); };
+$("cats").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const c = b.dataset.cat;
+  setCat(c);
+  if (c === "Bank Holiday") { T.start.value = "09:00"; T.end.value = "17:30"; $("save").focus(); return; }   // bank holiday: standard day pre-filled, ready to add
+  if (NO_JOB.includes(c) || $("job").value.trim()) goStart();
+};
 setCat("Travel");
 $("date").value = iso(new Date());
 
@@ -493,7 +499,7 @@ $("goup").onclick = () => window.scrollTo({top: 0, behavior: "smooth"});
 
 // ---------- Version stamp + stale-copy check ----------
 // Bump APP_VERSION (and the app-version meta tag at the top) whenever index.html changes.
-const APP_VERSION = "1209w";
+const APP_VERSION = "1209x";
 $("ver").textContent = "v" + APP_VERSION;
 (async () => {
   try {
