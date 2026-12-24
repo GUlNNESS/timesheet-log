@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="1209v">
+<meta name="app-version" content="1209w">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Timesheet log</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -493,7 +493,7 @@ $("goup").onclick = () => window.scrollTo({top: 0, behavior: "smooth"});
 
 // ---------- Version stamp + stale-copy check ----------
 // Bump APP_VERSION (and the app-version meta tag at the top) whenever index.html changes.
-const APP_VERSION = "1209v";
+const APP_VERSION = "1209w";
 $("ver").textContent = "v" + APP_VERSION;
 (async () => {
   try {
@@ -548,6 +548,7 @@ async function save(ev){
     editId = null; $("save").textContent = "Add entry"; $("cancel").hidden = true;
     $("job").value = ""; T.end.value = ""; T.start.value = end; plus2();
     if (wasEdit) suggestStart();
+    setTimeout(() => window.scrollTo({top: document.documentElement.scrollHeight, behavior: "smooth"}), 400);   // after a successful save, go to the bottom
   } catch (e) { say("Save failed: " + e.code); }
 }
 </script>
