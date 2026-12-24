@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="1209x">
+<meta name="app-version" content="1209y">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Timesheet log</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -79,7 +79,7 @@ td.act{text-align:right}
 <section id="app" hidden>
   <form id="f" class="card">
     <label class="wide">Date<input type="date" id="date" required></label>
-    <div class="fld wide">Category<div class="cats" id="cats"></div><input type="hidden" id="cat"></div>
+    <div class="fld wide">Category<div class="cats" id="cats"></div><div class="cats" id="alchoice" hidden><button type="button" data-al="am">Half day AM</button><button type="button" data-al="pm">Half day PM</button><button type="button" data-al="full">Full day</button></div><input type="hidden" id="cat"></div>
     <label class="wide">Job (Pop Up)<input id="job" list="jobs" autocomplete="off" required></label>
     <datalist id="jobs"></datalist>
     <div id="chips" class="wide chips"></div>
@@ -172,6 +172,7 @@ const CAT_LABEL = {"Annual Leave": "AL", "Bank Holiday": "BH"};   // button text
 const catBtn = c => `<button type="button" data-cat="${c}">${CAT_LABEL[c] || c}</button>`;
 $("cats").innerHTML = Object.keys(CATS).map(catBtn).join("");
 function setCat(c){
+  $("alchoice").hidden = true;
   $("cat").value = c;
   for (const b of $("cats").querySelectorAll("button")) b.classList.toggle("on", b.dataset.cat === c);
   $("job").required = !NO_JOB.includes(c);
@@ -188,8 +189,18 @@ $("cats").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
   const c = b.dataset.cat;
   setCat(c);
+  if (c === "Annual Leave") { $("alchoice").hidden = false; for (const x of $("alchoice").children) x.classList.remove("on"); return; }   // wait for half day AM / PM / full day
   if (c === "Bank Holiday") { T.start.value = "09:00"; T.end.value = "17:30"; $("save").focus(); return; }   // bank holiday: standard day pre-filled, ready to add
   if (NO_JOB.includes(c) || $("job").value.trim()) goStart();
+};
+// Annual leave choice: fills in the job name and times (half days follow your lunch break, 12:00 to 13:00)
+const AL_OPTIONS = {am: ["Half Day AM", "09:00", "12:00"], pm: ["Half Day PM", "13:00", "17:30"], full: ["Full Day", "09:00", "17:30"]};
+$("alchoice").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const [job, start, end] = AL_OPTIONS[b.dataset.al];
+  $("job").value = job; T.start.value = start; T.end.value = end;
+  for (const x of $("alchoice").children) x.classList.toggle("on", x === b);
+  $("save").focus();
 };
 setCat("Travel");
 $("date").value = iso(new Date());
@@ -499,7 +510,7 @@ $("goup").onclick = () => window.scrollTo({top: 0, behavior: "smooth"});
 
 // ---------- Version stamp + stale-copy check ----------
 // Bump APP_VERSION (and the app-version meta tag at the top) whenever index.html changes.
-const APP_VERSION = "1209x";
+const APP_VERSION = "1209y";
 $("ver").textContent = "v" + APP_VERSION;
 (async () => {
   try {
